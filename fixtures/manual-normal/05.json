@@ -1,0 +1,16 @@
+{
+  "scene_id": "manual-normal",
+  "event_id": "event-5",
+  "tick": 5,
+  "expected_revision": 5,
+  "stop_mm": 0,
+  "groups": {
+    "A": {
+      "command": "VERIFY",
+      "pulse_pa": 0,
+      "powered": true,
+      "beam": false,
+      "gap": false
+    }
+  }
+}

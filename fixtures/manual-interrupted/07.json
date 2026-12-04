@@ -1,0 +1,16 @@
+{
+  "scene_id": "manual-interrupted",
+  "event_id": "event-7",
+  "tick": 7,
+  "expected_revision": 7,
+  "stop_mm": 0,
+  "groups": {
+    "A": {
+      "command": "VERIFY",
+      "pulse_pa": 0,
+      "powered": true,
+      "beam": false,
+      "gap": false
+    }
+  }
+}

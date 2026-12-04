@@ -1,0 +1,23 @@
+{
+  "scene_id": "egress-normal",
+  "event_id": "event-1",
+  "tick": 1,
+  "expected_revision": 1,
+  "stop_mm": 50,
+  "groups": {
+    "A": {
+      "left_mm": 200,
+      "right_mm": 200,
+      "pressure_pa": 0,
+      "isolated": false,
+      "gap": false
+    },
+    "B": {
+      "left_mm": 200,
+      "right_mm": 200,
+      "pressure_pa": 0,
+      "isolated": false,
+      "gap": false
+    }
+  }
+}

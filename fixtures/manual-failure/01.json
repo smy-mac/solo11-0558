@@ -1,0 +1,16 @@
+{
+  "scene_id": "manual-failure",
+  "event_id": "event-1",
+  "tick": 1,
+  "expected_revision": 1,
+  "stop_mm": 0,
+  "groups": {
+    "A": {
+      "command": "RELEASE",
+      "pulse_pa": 100,
+      "powered": false,
+      "beam": false,
+      "gap": false
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "scene_id": "drive-failure",
+  "event_id": "event-2",
+  "tick": 2,
+  "expected_revision": 2,
+  "stop_mm": 0,
+  "groups": {
+    "A": {
+      "command": "OPEN",
+      "pressure_pa": 0,
+      "powered": true,
+      "beam": false,
+      "gap_clear": true
+    }
+  }
+}

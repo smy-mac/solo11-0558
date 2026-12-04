@@ -1,0 +1,16 @@
+{
+  "scene_id": "egress-failure",
+  "event_id": "event-4",
+  "tick": 4,
+  "expected_revision": 4,
+  "stop_mm": 50,
+  "groups": {
+    "A": {
+      "left_mm": 200,
+      "right_mm": 200,
+      "pressure_pa": 0,
+      "isolated": false,
+      "gap": false
+    }
+  }
+}

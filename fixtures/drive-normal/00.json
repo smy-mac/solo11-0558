@@ -1,0 +1,17 @@
+{
+  "scene_id": "drive-normal",
+  "event_id": "event-0",
+  "tick": 0,
+  "expected_revision": 0,
+  "mode": "drive",
+  "people": 0,
+  "groups": {
+    "A": {
+      "left_mm": 0,
+      "right_mm": 0,
+      "left_speed": 200,
+      "right_speed": 200,
+      "locked": true
+    }
+  }
+}

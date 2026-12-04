@@ -1,0 +1,12 @@
+{
+  "scene_id": "wave-normal",
+  "event_id": "event-2",
+  "tick": 2,
+  "expected_revision": 2,
+  "stop_mm": -50,
+  "groups": {
+    "A": {
+      "pulse_pa": 80
+    }
+  }
+}

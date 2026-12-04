@@ -1,0 +1,562 @@
+{
+  "drive-failure": {
+    "1": {
+      "groups.A.mechanical.isolation": [
+        "SYNC"
+      ],
+      "groups.A.motion.actual_mm": {
+        "left": 200,
+        "right": 100
+      },
+      "groups.A.motion.skew_mm": 100
+    },
+    "2": {
+      "groups.A.motion.allowed": false
+    }
+  },
+  "drive-normal": {
+    "1": {
+      "groups.A.motion.actual_delta_mm": {
+        "left": 200,
+        "right": 200
+      }
+    },
+    "2": {
+      "groups.A.motion.actual_delta_mm": {
+        "left": 0,
+        "right": 0
+      },
+      "groups.A.motion.speed_mm_s": {
+        "left": 0,
+        "right": 0
+      }
+    },
+    "3": {
+      "groups.A.mechanical.lock": "ENGAGED"
+    }
+  },
+  "egress-failure": {
+    "1": {
+      "groups.A.gap.status": "CLEAR",
+      "groups.A.leaves.left.mm": 200,
+      "groups.A.leaves.right.mm": 200,
+      "groups.A.passage.capacity": 1,
+      "groups.A.passage.passed": 1,
+      "groups.A.passage.width_mm": 350,
+      "queue.capacity": 1,
+      "queue.estimated_seconds": 8,
+      "queue.remaining": 7,
+      "queue.width_mm": 350
+    },
+    "2": {
+      "groups.A.gap.status": "SUSPECT",
+      "groups.A.leaves.left.mm": 200,
+      "groups.A.leaves.right.mm": 200,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 7,
+      "queue.width_mm": 0
+    },
+    "3": {
+      "groups.A.gap.status": "LATCHED",
+      "groups.A.leaves.left.mm": 200,
+      "groups.A.leaves.right.mm": 200,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 7,
+      "queue.width_mm": 0
+    },
+    "4": {
+      "groups.A.gap.status": "LATCHED",
+      "groups.A.leaves.left.mm": 200,
+      "groups.A.leaves.right.mm": 200,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 7,
+      "queue.width_mm": 0
+    },
+    "5": {
+      "groups.A.gap.status": "CLEAR",
+      "groups.A.leaves.left.mm": 200,
+      "groups.A.leaves.right.mm": 200,
+      "groups.A.passage.capacity": 1,
+      "groups.A.passage.passed": 1,
+      "groups.A.passage.width_mm": 350,
+      "queue.capacity": 1,
+      "queue.estimated_seconds": 7,
+      "queue.remaining": 6,
+      "queue.width_mm": 350
+    }
+  },
+  "egress-normal": {
+    "1": {
+      "groups.A.leaves.left.mm": 200,
+      "groups.A.leaves.right.mm": 200,
+      "groups.A.passage.capacity": 1,
+      "groups.A.passage.passed": 1,
+      "groups.A.passage.width_mm": 350,
+      "groups.B.leaves.left.mm": 200,
+      "groups.B.leaves.right.mm": 200,
+      "groups.B.passage.capacity": 1,
+      "groups.B.passage.passed": 1,
+      "groups.B.passage.width_mm": 350,
+      "queue.capacity": 2,
+      "queue.estimated_seconds": 3,
+      "queue.remaining": 4,
+      "queue.width_mm": 700
+    },
+    "2": {
+      "groups.A.leaves.left.mm": 200,
+      "groups.A.leaves.right.mm": 200,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "groups.B.leaves.left.mm": 200,
+      "groups.B.leaves.right.mm": 200,
+      "groups.B.passage.capacity": 0,
+      "groups.B.passage.passed": 0,
+      "groups.B.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 4,
+      "queue.width_mm": 0
+    },
+    "3": {
+      "groups.A.leaves.left.mm": 200,
+      "groups.A.leaves.right.mm": 200,
+      "groups.A.passage.capacity": 1,
+      "groups.A.passage.passed": 1,
+      "groups.A.passage.width_mm": 350,
+      "groups.B.leaves.left.mm": 200,
+      "groups.B.leaves.right.mm": 200,
+      "groups.B.passage.capacity": 1,
+      "groups.B.passage.passed": 1,
+      "groups.B.passage.width_mm": 350,
+      "queue.capacity": 2,
+      "queue.estimated_seconds": 2,
+      "queue.remaining": 2,
+      "queue.width_mm": 700
+    }
+  },
+  "manual-failure": {
+    "1": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.load.force_n": 50,
+      "groups.A.mechanical.lock": "FAULT",
+      "groups.A.mechanical.phase": "OUT",
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 3,
+      "queue.width_mm": 0
+    },
+    "2": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.load.force_n": 25,
+      "groups.A.mechanical.isolation": [
+        "OVERLOAD"
+      ],
+      "groups.A.mechanical.lock": "FREE",
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 3,
+      "queue.width_mm": 0
+    },
+    "3": {
+      "groups.A.leaves.left.mm": 150,
+      "groups.A.leaves.right.mm": 150,
+      "groups.A.load.pressure_pa": 0,
+      "groups.A.passage.candidate_width_mm": 300,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 3,
+      "queue.width_mm": 0
+    },
+    "4": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 3,
+      "queue.width_mm": 0
+    },
+    "5": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "groups.A.witness.count": 1,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 3,
+      "queue.width_mm": 0
+    },
+    "6": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.mechanical.isolation": [],
+      "groups.A.mechanical.lock": "ENGAGED",
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "groups.A.witness.count": 2,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 3,
+      "queue.width_mm": 0
+    },
+    "7": {
+      "groups.A.leaves.left.mm": 200,
+      "groups.A.leaves.right.mm": 200,
+      "groups.A.passage.capacity": 2,
+      "groups.A.passage.passed": 2,
+      "groups.A.passage.width_mm": 400,
+      "queue.capacity": 2,
+      "queue.estimated_seconds": 2,
+      "queue.remaining": 1,
+      "queue.width_mm": 400
+    },
+    "8": {
+      "groups.A.leaves.left.mm": 400,
+      "groups.A.leaves.right.mm": 400,
+      "groups.A.passage.capacity": 4,
+      "groups.A.passage.passed": 1,
+      "groups.A.passage.width_mm": 800,
+      "queue.actual_seconds": 8,
+      "queue.capacity": 4,
+      "queue.estimated_seconds": 1,
+      "queue.remaining": 0,
+      "queue.width_mm": 800
+    }
+  },
+  "manual-interrupted": {
+    "4": {
+      "groups.A.mechanical.verify_count": 1
+    },
+    "5": {
+      "groups.A.mechanical.verify_count": 0
+    },
+    "6": {
+      "groups.A.mechanical.verify_count": 1
+    },
+    "7": {
+      "groups.A.mechanical.verify_count": 2
+    }
+  },
+  "manual-normal": {
+    "1": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.mechanical.phase": "MANUAL",
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 3,
+      "queue.width_mm": 0
+    },
+    "2": {
+      "groups.A.leaves.left.mm": 150,
+      "groups.A.leaves.right.mm": 150,
+      "groups.A.passage.capacity": 1,
+      "groups.A.passage.passed": 1,
+      "groups.A.passage.width_mm": 300,
+      "queue.capacity": 1,
+      "queue.estimated_seconds": 3,
+      "queue.remaining": 2,
+      "queue.width_mm": 300
+    },
+    "3": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 2,
+      "queue.width_mm": 0
+    },
+    "4": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.mechanical.phase": "RECOVERY",
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "groups.A.witness.count": 1,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 2,
+      "queue.width_mm": 0
+    },
+    "5": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.mechanical.lock": "ENGAGED",
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "groups.A.witness.count": 2,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 2,
+      "queue.width_mm": 0
+    }
+  },
+  "overload-failure": {
+    "1": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.load.deformation_mm": 10,
+      "groups.A.load.force_n": 50,
+      "groups.A.load.pressure_pa": 100,
+      "groups.A.mechanical.isolation": [
+        "OVERLOAD"
+      ],
+      "groups.A.mechanical.lock": "FAULT",
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "groups.B.leaves.left.mm": 200,
+      "groups.B.leaves.right.mm": 200,
+      "groups.B.passage.capacity": 2,
+      "groups.B.passage.passed": 2,
+      "groups.B.passage.width_mm": 400,
+      "queue.capacity": 2,
+      "queue.estimated_seconds": 4,
+      "queue.remaining": 6,
+      "queue.width_mm": 400
+    },
+    "2": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.load.force_n": 25,
+      "groups.A.load.pressure_pa": 50,
+      "groups.A.mechanical.isolation": [
+        "OVERLOAD"
+      ],
+      "groups.A.mechanical.lock": "FAULT",
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "groups.B.leaves.left.mm": 400,
+      "groups.B.leaves.right.mm": 400,
+      "groups.B.passage.capacity": 4,
+      "groups.B.passage.passed": 4,
+      "groups.B.passage.width_mm": 800,
+      "queue.capacity": 4,
+      "queue.estimated_seconds": 2,
+      "queue.remaining": 2,
+      "queue.width_mm": 800
+    },
+    "3": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.load.force_n": "25/2",
+      "groups.A.load.pressure_pa": 25,
+      "groups.A.mechanical.isolation": [
+        "OVERLOAD"
+      ],
+      "groups.A.mechanical.lock": "FAULT",
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "groups.B.leaves.left.mm": 600,
+      "groups.B.leaves.right.mm": 600,
+      "groups.B.passage.capacity": 6,
+      "groups.B.passage.passed": 2,
+      "groups.B.passage.width_mm": 1200,
+      "queue.actual_seconds": 3,
+      "queue.capacity": 6,
+      "queue.estimated_seconds": 1,
+      "queue.remaining": 0,
+      "queue.width_mm": 1200
+    }
+  },
+  "overload-normal": {
+    "1": {
+      "groups.A.leaves.left.mm": 200,
+      "groups.A.leaves.right.mm": 200,
+      "groups.A.passage.capacity": 2,
+      "groups.A.passage.passed": 2,
+      "groups.A.passage.width_mm": 400,
+      "groups.B.leaves.left.mm": 200,
+      "groups.B.leaves.right.mm": 200,
+      "groups.B.passage.capacity": 2,
+      "groups.B.passage.passed": 2,
+      "groups.B.passage.width_mm": 400,
+      "queue.capacity": 4,
+      "queue.estimated_seconds": 2,
+      "queue.remaining": 4,
+      "queue.width_mm": 800
+    },
+    "2": {
+      "groups.A.leaves.left.mm": 400,
+      "groups.A.leaves.right.mm": 400,
+      "groups.A.passage.capacity": 4,
+      "groups.A.passage.passed": 4,
+      "groups.A.passage.width_mm": 800,
+      "groups.B.leaves.left.mm": 400,
+      "groups.B.leaves.right.mm": 400,
+      "groups.B.passage.capacity": 4,
+      "groups.B.passage.passed": 0,
+      "groups.B.passage.width_mm": 800,
+      "queue.actual_seconds": 2,
+      "queue.capacity": 8,
+      "queue.estimated_seconds": 1,
+      "queue.remaining": 0,
+      "queue.width_mm": 1600
+    }
+  },
+  "pinch-failure": {
+    "1": {
+      "groups.A.gap.status": "SUSPECT",
+      "groups.A.leaves.left.mm": 300,
+      "groups.A.leaves.right.mm": 300,
+      "groups.A.motion.candidate_mm": {
+        "left": 0,
+        "right": 0
+      },
+      "groups.A.motion.pinch": true,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 4,
+      "queue.width_mm": 0
+    },
+    "2": {
+      "groups.A.gap.status": "LATCHED",
+      "groups.A.leaves.left.mm": 300,
+      "groups.A.leaves.right.mm": 300,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 4,
+      "queue.width_mm": 0
+    },
+    "3": {
+      "groups.A.gap.status": "LATCHED",
+      "groups.A.leaves.left.mm": 300,
+      "groups.A.leaves.right.mm": 300,
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 4,
+      "queue.width_mm": 0
+    },
+    "4": {
+      "groups.A.gap.status": "CLEAR",
+      "groups.A.leaves.left.mm": 300,
+      "groups.A.leaves.right.mm": 300,
+      "groups.A.passage.capacity": 3,
+      "groups.A.passage.passed": 3,
+      "groups.A.passage.width_mm": 600,
+      "queue.capacity": 3,
+      "queue.estimated_seconds": 2,
+      "queue.remaining": 1,
+      "queue.width_mm": 600
+    },
+    "5": {
+      "groups.A.gap.status": "CLEAR",
+      "groups.A.leaves.left.mm": 500,
+      "groups.A.leaves.right.mm": 500,
+      "groups.A.passage.capacity": 5,
+      "groups.A.passage.passed": 1,
+      "groups.A.passage.width_mm": 1000,
+      "queue.actual_seconds": 5,
+      "queue.capacity": 5,
+      "queue.estimated_seconds": 1,
+      "queue.remaining": 0,
+      "queue.width_mm": 1000
+    }
+  },
+  "pinch-normal": {
+    "1": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.leaves.right.mm": 0,
+      "groups.A.mechanical.lock": "ENGAGED",
+      "groups.A.passage.capacity": 0,
+      "groups.A.passage.passed": 0,
+      "groups.A.passage.width_mm": 0,
+      "queue.capacity": 0,
+      "queue.estimated_seconds": null,
+      "queue.remaining": 4,
+      "queue.width_mm": 0
+    }
+  },
+  "wave-failure": {
+    "1": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.load.deformation_mm": 10,
+      "groups.A.load.force_n": 50,
+      "groups.A.load.overload": true,
+      "groups.A.load.pressure_pa": 100,
+      "parking.aligned": false
+    },
+    "2": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.load.deformation_mm": "1/10",
+      "groups.A.load.force_n": "1/2",
+      "groups.A.load.overload": false,
+      "groups.A.load.pressure_pa": -1,
+      "parking.aligned": true
+    },
+    "3": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.load.deformation_mm": "1/20",
+      "groups.A.load.force_n": "1/4",
+      "groups.A.load.overload": false,
+      "groups.A.load.pressure_pa": "-1/2",
+      "parking.aligned": true
+    }
+  },
+  "wave-normal": {
+    "1": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.load.deformation_mm": 0,
+      "groups.A.load.force_n": 0,
+      "groups.A.load.overload": false,
+      "groups.A.load.pressure_pa": 0,
+      "parking.aligned": true
+    },
+    "2": {
+      "groups.A.leaves.left.mm": 0,
+      "groups.A.load.deformation_mm": 8,
+      "groups.A.load.force_n": 40,
+      "groups.A.load.overload": false,
+      "groups.A.load.pressure_pa": 80,
+      "parking.aligned": true
+    }
+  }
+}

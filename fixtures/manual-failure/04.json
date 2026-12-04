@@ -1,0 +1,16 @@
+{
+  "scene_id": "manual-failure",
+  "event_id": "event-4",
+  "tick": 4,
+  "expected_revision": 4,
+  "stop_mm": 0,
+  "groups": {
+    "A": {
+      "command": "MANUAL_CLOSE",
+      "pulse_pa": 0,
+      "powered": false,
+      "beam": false,
+      "gap": false
+    }
+  }
+}

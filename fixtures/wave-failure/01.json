@@ -1,0 +1,12 @@
+{
+  "scene_id": "wave-failure",
+  "event_id": "event-1",
+  "tick": 1,
+  "expected_revision": 1,
+  "stop_mm": 51,
+  "groups": {
+    "A": {
+      "pulse_pa": 100
+    }
+  }
+}

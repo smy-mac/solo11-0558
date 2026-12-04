@@ -1,0 +1,24 @@
+{
+  "scene_id": "overload-failure",
+  "event_id": "event-0",
+  "tick": 0,
+  "expected_revision": 0,
+  "mode": "joint",
+  "people": 8,
+  "groups": {
+    "A": {
+      "left_mm": 0,
+      "right_mm": 0,
+      "left_speed": 200,
+      "right_speed": 200,
+      "locked": true
+    },
+    "B": {
+      "left_mm": 0,
+      "right_mm": 0,
+      "left_speed": 200,
+      "right_speed": 200,
+      "locked": true
+    }
+  }
+}

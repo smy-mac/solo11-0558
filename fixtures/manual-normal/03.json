@@ -1,0 +1,16 @@
+{
+  "scene_id": "manual-normal",
+  "event_id": "event-3",
+  "tick": 3,
+  "expected_revision": 3,
+  "stop_mm": 0,
+  "groups": {
+    "A": {
+      "command": "MANUAL_CLOSE",
+      "pulse_pa": 0,
+      "powered": false,
+      "beam": false,
+      "gap": false
+    }
+  }
+}

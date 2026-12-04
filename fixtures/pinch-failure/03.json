@@ -1,0 +1,16 @@
+{
+  "scene_id": "pinch-failure",
+  "event_id": "event-3",
+  "tick": 3,
+  "expected_revision": 3,
+  "stop_mm": 0,
+  "groups": {
+    "A": {
+      "command": "HOLD",
+      "pulse_pa": 0,
+      "powered": true,
+      "beam": false,
+      "gap": false
+    }
+  }
+}

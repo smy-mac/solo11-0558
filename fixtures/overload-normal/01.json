@@ -1,0 +1,23 @@
+{
+  "scene_id": "overload-normal",
+  "event_id": "event-1",
+  "tick": 1,
+  "expected_revision": 1,
+  "stop_mm": 0,
+  "groups": {
+    "A": {
+      "command": "OPEN",
+      "pulse_pa": 0,
+      "powered": true,
+      "beam": false,
+      "gap": false
+    },
+    "B": {
+      "command": "OPEN",
+      "pulse_pa": 0,
+      "powered": true,
+      "beam": false,
+      "gap": false
+    }
+  }
+}
