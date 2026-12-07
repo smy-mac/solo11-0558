@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Barrier
 import unittest
 
-from platformlab import demo, drive, egress, engine, replay, store, wave
+from platformlab import demo, drive, egress, engine, replay, rollcall, store, wave
 from platformlab.__main__ import main
 from platformlab.input import Conflict, InputError, dump, load
 
@@ -42,7 +42,7 @@ class LabTests(unittest.TestCase):
         return output.getvalue()
 
     def test_import_paths(self):
-        for module in (wave, drive, egress, engine, store, replay, demo):
+        for module in (wave, drive, egress, engine, rollcall, store, replay, demo):
             path = Path(module.__file__).resolve()
             print(f'{module.__name__}.__file__={path}', flush=True)
             self.assertEqual(path.parent, ROOT / 'platformlab')
@@ -303,3 +303,176 @@ class LabTests(unittest.TestCase):
         self.assertEqual(closed['capacity'], 0)
         self.assertEqual(closed['estimated_seconds'], 0)
         self.assertEqual(closed['actual_seconds'], 1)
+
+
+class RollcallTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory(prefix='platformlab-rollcall-')
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+        self.db = self.dir / 'test.db'
+        store.init(self.db)
+        self.count = 0
+
+    def cli(self, *args, status=0):
+        output = StringIO()
+        errors = StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            try:
+                result = main(list(map(str, args)))
+            except SystemExit as error:
+                result = error.code
+        self.assertEqual(result, status, output.getvalue() + errors.getvalue())
+        return load(output.getvalue())
+
+    def apply(self, command, request, status=0):
+        self.count += 1
+        file = self.dir / f'request-{self.count}.json'
+        file.write_text(dump(request), encoding='utf-8')
+        return self.cli(command, '--db', self.db, '--file', file, status=status)
+
+    def seed_roster(self, scene, people, roster, status=0):
+        seed = dict(scene_id=scene, event_id=f'{scene}-seed', tick=0, expected_revision=0,
+                    mode='egress', people=people,
+                    groups={name: dict(left_mm=0, right_mm=0, left_speed=200, right_speed=200,
+                                       locked=True) for name in 'AB'},
+                    roster=roster)
+        return self.apply('seed', seed, status=status)
+
+    def report(self, scene, tick, revision, status=0, event=None, **overrides):
+        sample = dict(left_mm=100, right_mm=100, pressure_pa=0, isolated=False, gap=False)
+        request = dict(scene_id=scene, event_id=event or f'{scene}-tick-{tick}-r{revision}',
+                       tick=tick, expected_revision=revision, stop_mm=0,
+                       groups={name: dict(sample, **overrides.get(name, {})) for name in 'AB'})
+        return self.apply('egress', request, status=status)
+
+    def sign(self, scene, event, tick, group, name, status=0):
+        request = dict(scene_id=scene, event_id=event, tick=tick, group=group, name=name)
+        return self.apply('sign', request, status=status)
+
+    def sheet(self, scene, tick, group, status=0):
+        return self.cli('rollcall', '--db', self.db, '--scene', scene,
+                        '--tick', tick, '--group', group, status=status)
+
+    def test_two_students_query_then_sign(self):
+        roster = [dict(name='小周', groups=['A', 'B']), dict(name='小许', groups=['A'])]
+        seed = self.seed_roster('roll-two', 2, roster)
+        self.assertEqual(seed['roster'], roster)
+        first = self.report('roll-two', 1, 1)
+        self.assertEqual(first['groups']['A']['passage']['passed'], 1)
+        self.assertEqual(first['groups']['B']['passage']['passed'], 1)
+        sheet = self.sheet('roll-two', 1, 'A')
+        self.assertEqual(sheet['signed'], [])
+        self.assertEqual(sheet['candidates'], ['小许'])
+        self.assertEqual(sheet['recommendation'], '小许')
+        self.assertEqual(sheet['after'], {'B': ['小周']})
+        rejected = self.sign('roll-two', 'sign-zhou-a', 1, 'A', '小周', status=2)
+        self.assertEqual(rejected['error'], 'ROLLCALL_IMBALANCE')
+        # 退回不占名字和名额,查询也不占名额
+        self.assertEqual(self.sheet('roll-two', 1, 'A')['candidates'], ['小许'])
+        self.assertEqual(self.sheet('roll-two', 1, 'A')['signed'], [])
+        signed = self.sign('roll-two', 'sign-xu-a', 1, 'A', '小许')
+        self.assertEqual(signed['signed'], [dict(tick=1, group='A', name='小许')])
+        self.assertEqual(self.sign('roll-two', 'sign-xu-a', 1, 'A', '小许'), signed)
+        conflict = self.sign('roll-two', 'sign-xu-a', 1, 'B', '小许', status=3)
+        self.assertEqual(conflict['error'], 'EVENT_CONFLICT')
+        second = self.sign('roll-two', 'sign-zhou-b', 1, 'B', '小周')
+        self.assertEqual([row['name'] for row in second['signed']], ['小许', '小周'])
+        used = self.sign('roll-two', 'sign-zhou-again', 1, 'A', '小周', status=2)
+        self.assertEqual(used['error'], 'ROLLCALL_USED')
+        unknown = self.sign('roll-two', 'sign-nobody', 1, 'A', '小李', status=2)
+        self.assertEqual(unknown['error'], 'ROLLCALL_NAME')
+        wrong_group = self.sign('roll-two', 'sign-c', 1, 'C', '小许', status=2)
+        self.assertEqual(wrong_group['error'], 'ROLLCALL_GROUP')
+        late = self.sign('roll-two', 'sign-late', 2, 'A', '小许', status=2)
+        self.assertEqual(late['error'], 'TICK_SEQUENCE')
+        sheet = self.sheet('roll-two', 1, 'B')
+        self.assertEqual([row['event_id'] for row in sheet['signed']], ['sign-xu-a', 'sign-zhou-b'])
+        self.assertEqual(sheet['candidates'], [])
+        self.assertIsNone(sheet['recommendation'])
+        self.assertTrue(self.cli('audit', '--db', self.db, '--scene', 'roll-two')['ok'])
+
+    def test_single_student_report_rejected_at_report_time(self):
+        self.seed_roster('roll-one', 1, [dict(name='小郑', groups=['B'])])
+        rejected = self.report('roll-one', 1, 1, status=2)
+        self.assertEqual(rejected['error'], 'ROLLCALL_IMBALANCE')
+        current = self.cli('show', '--db', self.db, '--scene', 'roll-one')
+        self.assertEqual((current['tick'], current['revision_after']), (0, 1))
+        self.assertEqual(current['queue']['remaining'], 1)
+        # 退回未留痕:同一事件号可在原修订改报
+        accepted = self.report('roll-one', 1, 1, A=dict(isolated=True))
+        self.assertEqual(accepted['groups']['A']['passage']['passed'], 0)
+        self.assertEqual(accepted['groups']['B']['passage']['passed'], 1)
+        self.assertEqual(accepted['queue']['remaining'], 0)
+        sheet = self.sheet('roll-one', 1, 'B')
+        self.assertEqual(sheet['candidates'], ['小郑'])
+        self.sign('roll-one', 'sign-zheng-b', 1, 'B', '小郑')
+        self.assertTrue(self.cli('audit', '--db', self.db, '--scene', 'roll-one')['ok'])
+
+    def test_three_students_recommendation_and_handover(self):
+        roster = [dict(name='小周', groups=['A', 'B']), dict(name='小唐', groups=['A', 'B']),
+                  dict(name='小许', groups=['A'])]
+        for scene in ('roll-zhou', 'roll-xu'):
+            self.seed_roster(scene, 3, roster)
+            self.report(scene, 1, 1)
+        sheet = self.sheet('roll-zhou', 1, 'A')
+        self.assertEqual(sheet['candidates'], ['小周', '小唐', '小许'])
+        self.assertEqual(sheet['recommendation'], '小许')
+        self.assertEqual(sheet['after'], {'B': ['小周', '小唐']})
+        # 场景一:教员明确选择沿报名顺序的小周
+        self.sign('roll-zhou', 'roll-zhou-sign-1', 1, 'A', '小周')
+        rejected = self.report('roll-zhou', 2, 2, status=2, A=dict(isolated=True))
+        self.assertEqual(rejected['error'], 'ROLLCALL_IMBALANCE')
+        current = self.cli('show', '--db', self.db, '--scene', 'roll-zhou')
+        self.assertEqual(current['tick'], 1)
+        self.assertEqual(current['queue']['remaining'], 1)
+        self.assertEqual(current['groups']['A']['passage']['passed'], 1)
+        self.assertEqual(current['groups']['B']['passage']['passed'], 1)
+        sheet = self.sheet('roll-zhou', 1, 'A')
+        self.assertEqual([row['name'] for row in sheet['signed']], ['小周'])
+        accepted = self.report('roll-zhou', 2, 2, B=dict(isolated=True))
+        self.assertEqual(accepted['groups']['A']['passage']['passed'], 1)
+        self.assertEqual(accepted['queue']['remaining'], 0)
+        # 场景二:签推荐的小许,原 B 门第二拍应接受
+        self.sign('roll-xu', 'roll-xu-sign-1', 1, 'A', '小许')
+        accepted = self.report('roll-xu', 2, 2, A=dict(isolated=True))
+        self.assertEqual(accepted['groups']['B']['passage']['passed'], 1)
+        self.assertEqual(accepted['queue']['remaining'], 0)
+        self.sign('roll-xu', 'roll-xu-sign-2', 1, 'B', '小周')
+        used = self.sign('roll-xu', 'roll-xu-sign-3', 2, 'B', '小周', status=2)
+        self.assertEqual(used['error'], 'ROLLCALL_USED')
+        full = self.sign('roll-xu', 'roll-xu-sign-4', 1, 'A', '小唐', status=2)
+        self.assertEqual(full['error'], 'ROLLCALL_SLOT')
+        done = self.sign('roll-xu', 'roll-xu-sign-5', 2, 'B', '小唐')
+        self.assertEqual([row['name'] for row in done['signed']], ['小许', '小周', '小唐'])
+        self.assertEqual(self.sign('roll-xu', 'roll-xu-sign-5', 2, 'B', '小唐'), done)
+        conflict = self.sign('roll-xu', 'roll-xu-sign-5', 1, 'B', '小唐', status=3)
+        self.assertEqual(conflict['error'], 'EVENT_CONFLICT')
+        for scene in ('roll-zhou', 'roll-xu'):
+            self.assertTrue(self.cli('audit', '--db', self.db, '--scene', scene)['ok'])
+
+    def test_roster_validation_and_rosterless_scene(self):
+        plain = dict(scene_id='plain', event_id='plain-seed', tick=0, expected_revision=0,
+                     mode='egress', people=1,
+                     groups={name: dict(left_mm=0, right_mm=0, left_speed=200, right_speed=200,
+                                        locked=True) for name in 'AB'})
+        self.apply('seed', plain)
+        reported = self.report('plain', 1, 1)
+        self.assertEqual(reported['groups']['A']['passage']['passed'], 1)
+        missing = self.sign('plain', 'plain-sign', 1, 'A', '小周', status=2)
+        self.assertEqual(missing['error'], 'ROSTER_NOT_FOUND')
+        absent = self.sheet('plain', 1, 'A', status=2)
+        self.assertEqual(absent['error'], 'ROSTER_NOT_FOUND')
+        self.assertTrue(self.cli('audit', '--db', self.db, '--scene', 'plain')['ok'])
+        bad_size = dict(plain, scene_id='bad-size', event_id='bad-size-seed',
+                        roster=[dict(name='小周', groups=['A']), dict(name='小许', groups=['A'])])
+        self.assertEqual(self.apply('seed', bad_size, status=2)['error'], 'ROSTER_SIZE')
+        bad_mode = dict(plain, scene_id='bad-mode', event_id='bad-mode-seed',
+                        mode='drive', people=0, roster=[])
+        self.assertEqual(self.apply('seed', bad_mode, status=2)['error'], 'ROSTER_MODE')
+        bad_name = dict(plain, scene_id='bad-name', event_id='bad-name-seed', people=2,
+                        roster=[dict(name='小周', groups=['A']), dict(name='小周', groups=['B'])])
+        self.assertEqual(self.apply('seed', bad_name, status=2)['error'], 'ROSTER_NAME')
+        bad_groups = dict(plain, scene_id='bad-groups', event_id='bad-groups-seed',
+                          roster=[dict(name='小周', groups=['C'])])
+        self.assertEqual(self.apply('seed', bad_groups, status=2)['error'], 'ROSTER_GROUPS')

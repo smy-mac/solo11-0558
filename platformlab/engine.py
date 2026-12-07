@@ -16,7 +16,11 @@ def seed(request):
     queue = dict(initial=people, waiting_before=people, remaining=people, departed=0,
                  passed=0, width_mm=None, capacity=None, estimated_seconds=0 if not people else None,
                  actual_seconds=0 if not people else None)
-    return dict(parking=None, groups=groups, queue=queue)
+    state = dict(parking=None, groups=groups, queue=queue)
+    if 'roster' in request:
+        state['roster'] = [dict(name=item['name'], groups=sorted(item['groups']))
+                           for item in request['roster']]
+    return state
 
 
 def advance(old, mode, request):

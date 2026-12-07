@@ -69,6 +69,8 @@ def fields(data, schema):
         value = data[key]
         if rule == 'id':
             validate_id(value)
+        elif rule == 'roster':
+            continue
         elif rule is dict or rule is bool:
             if type(value) is not rule:
                 raise InputError(f'INVALID_FIELD {key}')
@@ -80,11 +82,32 @@ def fields(data, schema):
             raise InputError(f'INVALID_FIELD {key}')
 
 
+def roster(entries, request):
+    if request['mode'] != 'egress':
+        raise InputError('ROSTER_MODE')
+    if not isinstance(entries, list) or len(entries) != request['people']:
+        raise InputError('ROSTER_SIZE')
+    names = set()
+    for item in entries:
+        if not isinstance(item, dict) or set(item) != {'name', 'groups'}:
+            raise InputError('ROSTER_FIELDS')
+        name, groups = item['name'], item['groups']
+        if not isinstance(name, str) or not 1 <= len(name) <= 64 or name in names:
+            raise InputError('ROSTER_NAME')
+        names.add(name)
+        if (not isinstance(groups, list) or not groups
+                or any(not isinstance(group, str) or group not in request['groups'] for group in groups)
+                or len(set(groups)) != len(groups)):
+            raise InputError('ROSTER_GROUPS')
+
+
 def validate(entry, request):
     mode = 'joint' if entry == 'step' else entry
     envelope = dict(**COMMON, groups=dict)
     if entry == 'seed':
         envelope.update(mode=MODES, people=(0, 10000))
+        if 'roster' in request:
+            envelope['roster'] = 'roster'
     else:
         envelope.update(stop_mm=(-600, 600))
     fields(request, envelope)
@@ -100,6 +123,8 @@ def validate(entry, request):
             raise InputError('SEED_CLOCK')
         if request['people'] and request['mode'] in ('drive', 'wave'):
             raise InputError('BENCH_PEOPLE')
+        if 'roster' in request:
+            roster(request['roster'], request)
     elif request['tick'] == 0:
         raise InputError('TICK_SEQUENCE')
     return request['mode'] if entry == 'seed' else mode

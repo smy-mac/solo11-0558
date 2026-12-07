@@ -44,7 +44,7 @@ python3 -B -m unittest discover -s tests -v
 | `drive` | `stop_mm` | `pressure_pa`、`powered`、`command`、`beam`、`gap_clear` |
 | `egress` | `stop_mm` | `left_mm`、`right_mm`、`pressure_pa`、`isolated`、`gap` |
 
-公共信封为 `scene_id`、`event_id`、`expected_revision`、`tick`、`groups`。`groups` 是对象。`stop_mm` 为 −600 至 600 mm，`pulse_pa` 为 −1000 至 1000 Pa，`pressure_pa` 为 −2000 至 2000 Pa。`powered`、`beam`、`gap`、`gap_clear`、`isolated` 均为布尔值，真分别表示有电、光束遮挡、间隙占用、外来间隙确认清空、外来隔离。`command` 取 `HOLD`、`OPEN`、`CLOSE`、`RELEASE`、`MANUAL_OPEN`、`MANUAL_CLOSE` 或 `VERIFY`。`locked=true` 要求两扇初始开度均为零。`drive` 与 `wave` 初始人数须为零。
+公共信封为 `scene_id`、`event_id`、`expected_revision`、`tick`、`groups`。`groups` 是对象。`stop_mm` 为 −600 至 600 mm，`pulse_pa` 为 −1000 至 1000 Pa，`pressure_pa` 为 −2000 至 2000 Pa。`powered`、`beam`、`gap`、`gap_clear`、`isolated` 均为布尔值，真分别表示有电、光束遮挡、间隙占用、外来间隙确认清空、外来隔离。`command` 取 `HOLD`、`OPEN`、`CLOSE`、`RELEASE`、`MANUAL_OPEN`、`MANUAL_CLOSE` 或 `VERIFY`。`locked=true` 要求两扇初始开度均为零。`drive` 与 `wave` 初始人数须为零。`egress` 种子可额外携带可选 `roster` 字段登记名册（见签认办理）。
 
 ## 每拍业务顺序
 
@@ -58,6 +58,29 @@ python3 -B -m unittest discover -s tests -v
 `wave` 只执行压力和停位，`drive` 只执行外来压力、停位、运动与锁钩，`egress` 只执行外来几何与载荷、间隙和撤离。`PULSE_SAMPLE` / `EXTERNAL_PRESSURE` 区分载荷来源，`STOP_SAMPLE` / `EXTERNAL_STOP` 区分停车证据。原始组样本带 `JOINT_SAMPLE`、`WAVE_SAMPLE`、`EXTERNAL_DRIVE` 或 `EXTERNAL_EGRESS` 标签。种子载荷标签为 `SEED`。
 
 回执包含拍号及版本前后值，组内提供位置 `leaves`、有记忆的 `wave`、当拍 `load`、前后状态及运动尝试 `motion`、当前 `mechanical`、`gap`、`witness` 和 `passage`，场景级 `parking` 和 `queue` 给出停车、通行和用时。数值以 JSON 整数或最简 `分子/分母` 字符串输出。不适用的记录为 `null`。
+
+## 签认办理（仅 `egress`）
+
+种子拍可携带可选 `roster` 字段登记一份固定名册：名单条数须恰好等于 `people`，每条为 `name` 与 `groups`，名字唯一（1–64 个字符，不限 ASCII），`groups` 注明该学员允许走的已建门组。登记后名册不可更改。未登记名册的场景报拍、查询与审计行为不变。
+
+名册在册场景的每笔报拍与签认都核对整段已办实绩：各拍各门实过的 `passed` 形成名额，有容量却没有实际过人的门没有名额；每个已发生的名额都必须能分给一位合格学员，同一人整场最多过门一次；尚未签名的名额可重新配对，已签发的名字、拍次和门组保持原样。即使总人数未超、每扇门单独看也有合资格学员，只要全账配不平就退回。报拍核定与写入在同一笔事务里完成，退回后场景停在原拍，可在原修订改报，退回事件不留痕。
+
+`sign` 办理一笔签认，请求字段恰为 `scene_id`、`event_id`（签认号）、`tick`、`group`、`name`，不带 `expected_revision` 与 `groups`，也不推进拍号或版本。签认退回不占用名字或名额。同一签认请求重送返回原回执，签认号相同而内容不同按 `EVENT_CONFLICT` 退回。关库再开后以已签实名继续办理。
+
+`rollcall --scene --tick --group` 查询交接单，返回 `signed`（已签名单）、`candidates`（指定拍、指定门在仍能配平全账的配对里可签的名字，按报名顺序）、`recommendation`（默认推荐：优先允许门组更少者，并列按报名顺序）和 `after`（推荐一经签发后各门剩余名额的候选）。查询不占用名额，候选只有正式签认后才占。
+
+```sh
+python3 -B -m platformlab sign --db "$work/lab.db" --file sign.json
+python3 -B -m platformlab rollcall --db "$work/lab.db" --scene egress-normal --tick 1 --group A
+```
+
+| 新增机器码 | 触发条件 |
+| --- | --- |
+| `ROSTER_MODE`、`ROSTER_SIZE`、`ROSTER_NAME`、`ROSTER_GROUPS`、`ROSTER_FIELDS` | 名册模式非 `egress`、人数与 `people` 不符、名字非法或重复、门组非法、条目字段不符 |
+| `ROSTER_NOT_FOUND` | 场景未登记名册 |
+| `ROLLCALL_NAME`、`ROLLCALL_GROUP` | 签认的名字不在名册或门组不存在 |
+| `ROLLCALL_USED`、`ROLLCALL_SLOT` | 名字已签发过，或指定拍、指定门没有剩余实过名额 |
+| `ROLLCALL_IMBALANCE` | 固定新旧签名后全账配不平，报拍或签认退回 |
 
 ### 阻断与状态原因
 
@@ -77,7 +100,7 @@ python3 -B -m unittest discover -s tests -v
 
 ### 账本与退出状态
 
-SQLite 使用外键约束与 `user_version=1`。原始事件、门扇、载荷和停车、锁与运动、见证、间隙、通行、队列、快照以及幂等回执共同提交。按场景和事件键查历史回执，入口和规范 JSON 相同则返回原回执。合法的新事件经版本和拍号校验后提交，机械阻断仍生成新版本。`audit` 在临时库重放原始事件并逐实体比较，报告最早差异的拍号、实体及字段，同时核对守恒、入锁开度和隔离出流。
+SQLite 使用外键约束与 `user_version=1`。原始事件、门扇、载荷和停车、锁与运动、见证、间隙、通行、队列、快照、名册、签认以及幂等回执共同提交。按场景和事件键查历史回执，入口和规范 JSON 相同则返回原回执。合法的新事件经版本和拍号校验后提交，机械阻断仍生成新版本。`audit` 在临时库重放原始事件并逐实体比较，报告最早差异的拍号、实体及字段，同时核对守恒、入锁开度和隔离出流。
 
 | 状态 | 含义 |
 | --- | --- |

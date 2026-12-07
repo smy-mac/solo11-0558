@@ -3,7 +3,7 @@ import sqlite3
 from urllib.parse import quote
 from pathlib import Path
 
-from . import engine
+from . import engine, rollcall
 from .input import Conflict, InputError, dump, load, validate, validate_id
 
 
@@ -26,7 +26,13 @@ SCHEMA = (
     *(f'''CREATE TABLE {table}(scene TEXT, tick INTEGER, data TEXT NOT NULL,
           PRIMARY KEY(scene,tick), FOREIGN KEY(scene,tick) REFERENCES events(scene,tick))'''
       for table in ('parking', 'queues', 'snapshots')),
+    '''CREATE TABLE rosters(scene TEXT REFERENCES scenes(id), name TEXT, position INTEGER NOT NULL,
+       groups TEXT NOT NULL, PRIMARY KEY(scene, name))''',
+    '''CREATE TABLE rollcalls(scene TEXT REFERENCES scenes(id), event_id TEXT, tick INTEGER NOT NULL,
+       group_id TEXT NOT NULL, name TEXT NOT NULL, request TEXT NOT NULL, receipt TEXT NOT NULL,
+       PRIMARY KEY(scene, event_id), UNIQUE(scene, name))''',
 )
+ENSURE = tuple(statement.replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS') for statement in SCHEMA)
 TABLES = ('scenes', 'events', 'door_groups', 'leaves', *GROUP_TABLES, 'parking', 'queues', 'snapshots')
 
 
@@ -68,6 +74,8 @@ def init(path):
     with connect(path, initialize=True) as conn, transaction(conn):
         current = version(conn)
         if current == SCHEMA_VERSION:
+            for statement in ENSURE:
+                conn.execute(statement)
             return
         if current != 0 or conn.execute('SELECT 1 FROM sqlite_schema LIMIT 1').fetchone():
             raise StorageError('SCHEMA_VERSION')
@@ -132,6 +140,9 @@ def apply(path, entry, request, *, checkpoint=None):
                 state = engine.seed(request)
                 conn.execute('INSERT INTO scenes VALUES (?,?,?,?)', (scene, mode, tick, 1))
                 conn.executemany('INSERT INTO door_groups VALUES (?,?)', ((scene, g) for g in state['groups']))
+                for position, item in enumerate(state.get('roster', [])):
+                    conn.execute('INSERT INTO rosters VALUES (?,?,?,?)',
+                                 (scene, item['name'], position, dump(item['groups'])))
             else:
                 if current is None:
                     raise InputError('SCENE_NOT_FOUND')
@@ -145,6 +156,7 @@ def apply(path, entry, request, *, checkpoint=None):
                 if old['groups'].keys() != request['groups'].keys():
                     raise InputError('INVALID_GROUPS')
                 state = engine.advance(old, mode, request)
+                rollcall.verify(conn, scene, state, tick)
                 conn.execute('UPDATE scenes SET tick=?, revision=? WHERE id=?', (tick, expected + 1, scene))
             snapshot = dict(**state, scene_id=scene, mode=mode, event_id=event, tick=tick,
                             revision_before=expected, revision_after=expected + 1)
@@ -156,6 +168,34 @@ def apply(path, entry, request, *, checkpoint=None):
         if checkpoint:
             checkpoint('after_commit')
     return load(receipt)
+
+
+def sign(path, request):
+    if not isinstance(request, dict):
+        raise InputError('INVALID_FIELDS')
+    for key in ('scene_id', 'event_id'):
+        validate_id(request.get(key))
+    payload = dump(request)
+    scene, event = request['scene_id'], request['event_id']
+    with connect(path) as conn:
+        with transaction(conn):
+            prior = conn.execute('SELECT request,receipt FROM rollcalls WHERE scene=? AND event_id=?',
+                                 (scene, event)).fetchone()
+            if prior:
+                if prior['request'] != payload:
+                    raise Conflict('EVENT_CONFLICT')
+                return load(prior['receipt'])
+            result = rollcall.sign(conn, scene, event, request)
+            conn.execute('INSERT INTO rollcalls VALUES (?,?,?,?,?,?,?)',
+                         (scene, event, request['tick'], request['group'], request['name'],
+                          payload, dump(result)))
+            return result
+
+
+def sheet(path, scene, tick, group):
+    validate_id(scene)
+    with connect(path, readonly=True) as conn, transaction(conn, immediate=False):
+        return rollcall.sheet(conn, scene, tick, group)
 
 
 def show(path, scene, tick=None):
