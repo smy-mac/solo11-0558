@@ -26,6 +26,12 @@ for bench in wave drive egress; do
 done
 python3 -B -m platformlab show --db "$work/lab.db" --scene overload-failure --tick 1
 python3 -B -m platformlab audit --db "$work/lab.db" --scene overload-failure
+# 跨拍通行课目：首拍 HOLD 放入标记，第二拍边界先行关门并在半秒后让行
+python3 -B -m platformlab seed --db "$work/lab.db" --file fixtures/crossing-clear/00.json
+for sample in fixtures/crossing-clear/0[12].json; do
+  python3 -B -m platformlab step --db "$work/lab.db" --file "$sample"
+done
+python3 -B -m platformlab audit --db "$work/lab.db" --scene crossing-clear
 python3 -B -m platformlab demo
 python3 -B -m unittest discover -s tests -v
 ```
@@ -38,13 +44,13 @@ python3 -B -m unittest discover -s tests -v
 
 | 入口 | 根字段（公共信封外） | `groups` 中每组字段 |
 | --- | --- | --- |
-| `seed` | `mode` 为 `joint`、`drive`、`wave` 或 `egress`，`people` 为 0–10000 人 | `left_mm`、`right_mm` 为 0–600 mm，`left_speed`、`right_speed` 为 1–600 mm/s，`locked` 布尔 |
+| `seed` | `mode` 为 `joint`、`drive`、`wave` 或 `egress`，`people` 为 0–10000 人；可选根字段 `crossing`（布尔，仅 `joint`，`true` 建场时开启跨拍通行课目） | `left_mm`、`right_mm` 为 0–600 mm，`left_speed`、`right_speed` 为 1–600 mm/s，`locked` 布尔 |
 | `step` | `stop_mm` | `pulse_pa`、`powered`、`command`、`beam`、`gap` |
 | `wave` | `stop_mm` | `pulse_pa` |
 | `drive` | `stop_mm` | `pressure_pa`、`powered`、`command`、`beam`、`gap_clear` |
 | `egress` | `stop_mm` | `left_mm`、`right_mm`、`pressure_pa`、`isolated`、`gap` |
 
-公共信封为 `scene_id`、`event_id`、`expected_revision`、`tick`、`groups`。`groups` 是对象。`stop_mm` 为 −600 至 600 mm，`pulse_pa` 为 −1000 至 1000 Pa，`pressure_pa` 为 −2000 至 2000 Pa。`powered`、`beam`、`gap`、`gap_clear`、`isolated` 均为布尔值，真分别表示有电、光束遮挡、间隙占用、外来间隙确认清空、外来隔离。`command` 取 `HOLD`、`OPEN`、`CLOSE`、`RELEASE`、`MANUAL_OPEN`、`MANUAL_CLOSE` 或 `VERIFY`。`locked=true` 要求两扇初始开度均为零。`drive` 与 `wave` 初始人数须为零。
+公共信封为 `scene_id`、`event_id`、`expected_revision`、`tick`、`groups`。`groups` 是对象。除 seed 可选的 `crossing` 外所有字段必填，只允许表中的字段，拒绝重复 JSON 键。`stop_mm` 为 −600 至 600 mm，`pulse_pa` 为 −1000 至 1000 Pa，`pressure_pa` 为 −2000 至 2000 Pa。`powered`、`beam`、`gap`、`gap_clear`、`isolated` 均为布尔值，真分别表示有电、光束遮挡、间隙占用、外来间隙确认清空、外来隔离。`command` 取 `HOLD`、`OPEN`、`CLOSE`、`RELEASE`、`MANUAL_OPEN`、`MANUAL_CLOSE` 或 `VERIFY`。`locked=true` 要求两扇初始开度均为零。`drive` 与 `wave` 初始人数须为零；`crossing:true` 只能用于 `joint` seed，否则报 `CROSSING_JOINT_ONLY`。
 
 ## 每拍业务顺序
 
@@ -75,9 +81,30 @@ python3 -B -m unittest discover -s tests -v
 | `BEAM_BLOCKED`、`GAP_NOT_CLEAR` | 光束被挡或间隙未清空 |
 | `EXTERNAL_ISOLATION` | 独立撤离台架收到外来隔离样本 |
 
+## 跨拍通行课目（`platformlab/crossing.py`）
+
+在 `joint` 种子报文顶层加 `"crossing": true` 即建场时明确开启；缺省或 `false` 的场景以及 `drive`/`wave`/`egress` 独立台完全照旧办理，仍用 `step` 报拍。课目常量为虚构教学量：一名匿名标记从门洞入口走到另一侧固定 **1.5 秒**（`3/2` 秒，半秒精度），途中任意时刻需要至少 **300 mm** 净宽（恰好 300 mm 可通过），每个门组同一时刻只容一个在途标记。
+
+每拍开头按 A、B 顺序受理候队：仅当该组无在途标记、本拍指令为 `HOLD` 或 `OPEN`、拍初锁已 `FREE`，且从进入时刻起本拍占用区间按当拍固定样本（压力变形、停车偏差、间隙、光束、供电相位与隔离）演算的原通行门禁全部可用时，才放入一人；新进门者立即离开候队，走满 1.5 秒才计入到达。净宽口径与 `egress.passage` 一致：`左开度 + 右开度 − 2×单侧变形 − |停车偏差|`。
+
+选定的可重复关门办法是 **净空边界先行（`BOUNDARY_FIRST_PAUSE`）**：`drive.plan_move` 先按压差、指令与保护状态给出两扇速度上限（获准电动关门为 `max(0, 额定速度 − |p|)` mm/s）与原整拍候选轨迹；课目把这两个速度当作本拍各自上限，门扇按原关门方向运动、可暂停。占用区间内先以速度上限走到净空边界（净宽恰为 300 mm）并暂停让位；标记在拍内半秒点离开后，在剩余半秒内按上限继续关门直到拍末或闭合。压力、停车、间隙与锁见证在一拍内各办理一次，半秒切分只是 `crossing.simulate_closing` 的精确分段演算，不重算任何样本。保护、同步隔离与入锁由 `drive.finalize_motion`/`drive.finish` 按**实际落点**结算，未执行的候选关门不计实绩；回执 `groups.<组>.motion.crossing.segments` 逐段给出 `move`/`hold`、相位（`occupied`/`after_exit`）、起止秒、起止门位、位移与速度，`hold` 段带 `CROSSING_CLEARANCE_BOUNDARY` 原因，可直接看出哪段实际移动、哪段让给通行。
+
+拍末经 `show`/回执可分别查账：候队为 `queue.remaining`（另有 `queue.in_transit`、`queue.arrived_total`、`queue.complete` 摘要在顶层 `crossing.counts`）；各门在途及其尚需时间为 `groups.<组>.crossing.markers[].remaining_seconds`；各门当拍到达为 `crossing.arrived_this_tick`，累计到达为 `crossing.arrived_total` 与 `crossing.arrivals`（含 `arrival_time`）。三类人数恒等：`期初人数 = 候队 + 各门在途 + 累计到达`；最后一人实际到达时刻写入 `queue.actual_seconds`（如 `3/2`），后续拍保持不变。课目账落 `crossings` 表（每拍每组一行），`audit` 在临时库重放原始事件并逐表比较，同时核对三类守恒。
+
+若当拍样本或原门禁已让在途标记即使停门也无法安全完成（典型为 `stop_mm=51` 造成 `MISALIGNED`，停车样本一拍内不可改变），`crossing` 抛 `CROSSING_UNSAFE_ROLLBACK`（`InputError`，CLI 退出状态 2，错误串含机器码与原因），整个拍事务回滚：不写事件与任何账行，场景拍号/版本停在上一已生效拍，上一拍回执与在途剩余时间原样保留；教员修正合成报文后用**同一个 `expected_revision`** 重新报拍即可续办。重送同一 `event_id` 的首拍只经幂等分支取回当时的入洞回执，不会重复受理。
+
+仓内两个可直接办理的课目夹具（均被 `tests/test_platformlab.py` 的 CLI 全夹具扫拍与审计覆盖）：
+
+| 场景 | 办理与复算结果 |
+| --- | --- |
+| `crossing-clear` | 左右各 200 mm、额定各 300 mm/s、未入锁、仅 1 人候队。首拍零激励 `HOLD`：候队 0、A 在途 1、尚需 `1/2`、到达 0。第二拍零激励 `CLOSE`：先各关 50 mm（1/6 秒）到各 150 mm 守界，暂停至半秒（让位段 1/3 秒），再用剩余半秒各关 150 mm 到 0，拍末 `ENGAGED`；到达 1 人、完成时刻 `3/2`。 |
+| `crossing-pressure` | 同一首拍后，第二拍报对齐 `CLOSE` 与 20 Pa 激励（联合压波自零起算得 `p=20`）：单扇上限降为 280 mm/s，两侧变形合计侵占 4 mm，边界为各 152 mm；移动段 6/35 秒各关 48 mm，守界至半秒（暂停 23/70 秒），离开后半秒各走 140 mm，拍末各剩 12 mm、锁仍 `FREE`（运动原因含 `LEAVES_OPEN`）；仍记到达 1、完成 `3/2`。第三拍零激励 `CLOSE`（压波半衰为 10 Pa，不影响已近闭合）正常关到 `(0,0)` 并入锁，累计到达与完成时刻保持 `1`、`3/2`。 |
+
+`tests/test_crossing.py` 用仓内标准库 `unittest` + 可写临时目录，经 `store.apply`/`step` 与 CLI `step`/`show`/`audit` 入口覆盖上述数值、51 mm 退回与原修订续办、首拍重送幂等、A/B 顺序受理与守恒、开关严格性及审计重放。
+
 ### 账本与退出状态
 
-SQLite 使用外键约束与 `user_version=1`。原始事件、门扇、载荷和停车、锁与运动、见证、间隙、通行、队列、快照以及幂等回执共同提交。按场景和事件键查历史回执，入口和规范 JSON 相同则返回原回执。合法的新事件经版本和拍号校验后提交，机械阻断仍生成新版本。`audit` 在临时库重放原始事件并逐实体比较，报告最早差异的拍号、实体及字段，同时核对守恒、入锁开度和隔离出流。
+SQLite 使用外键约束与 `user_version=1`。原始事件、门扇、载荷和停车、锁与运动、见证、间隙、通行、课目账（`crossings`）、队列、快照以及幂等回执共同提交。按场景和事件键查历史回执，入口和规范 JSON 相同则返回原回执。合法的新事件经版本和拍号校验后提交，机械阻断仍生成新版本；跨拍课目的安全退回（`CROSSING_UNSAFE_ROLLBACK`）发生在提交前，整拍回滚且不增版本。`audit` 在临时库重放原始事件并逐实体比较，报告最早差异的拍号、实体及字段，同时核对守恒（含课目三类人数守恒）、入锁开度和隔离出流。
 
 | 状态 | 含义 |
 | --- | --- |

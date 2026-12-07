@@ -1,0 +1,16 @@
+{
+  "scene_id": "crossing-clear",
+  "event_id": "crossing-clear-02",
+  "tick": 2,
+  "expected_revision": 2,
+  "stop_mm": 0,
+  "groups": {
+    "A": {
+      "command": "CLOSE",
+      "pulse_pa": 0,
+      "powered": true,
+      "beam": false,
+      "gap": false
+    }
+  }
+}

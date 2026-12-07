@@ -43,6 +43,28 @@ def invariants(snapshot, previous):
     queue = snapshot['queue']
     if queue['initial'] != queue['departed'] + queue['remaining']:
         return 'queues', 'remaining'
+    crossing_groups = [group for group in snapshot['groups'].values() if group.get('crossing')]
+    if crossing_groups:
+        waiting = queue['remaining']
+        in_transit = sum(len(group['crossing'].get('markers', []))
+                         for group in crossing_groups)
+        arrived = sum(int(group['crossing'].get('arrived_total', 0))
+                      for group in crossing_groups)
+        if queue['initial'] != waiting + in_transit + arrived:
+            return 'crossings', 'conservation'
+        if queue['departed'] != in_transit + arrived:
+            return 'crossings', 'departed'
+        for name, group in snapshot['groups'].items():
+            ledger = group['crossing']
+            if len(ledger.get('markers', [])) > ledger.get('capacity_markers', 1):
+                return 'crossings', f'{name}.capacity'
+            mech = group['mechanical']
+            if mech['lock'] == 'ENGAGED' and any(leaf['mm'] for leaf in group['leaves'].values()):
+                return 'leaves', f'{name}.mm'
+            if mech['isolation'] and group['passage'] and (
+                    group['passage'].get('passed') or group['passage'].get('capacity')):
+                return 'passages', f'{name}.passed'
+        return None
     passages = [group['passage'] for group in snapshot['groups'].values() if group['passage'] is not None]
     if passages and (queue['passed'] != sum(row['passed'] for row in passages)
                      or queue['waiting_before'] - queue['passed'] != queue['remaining']

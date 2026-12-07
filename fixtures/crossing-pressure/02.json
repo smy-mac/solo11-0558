@@ -1,0 +1,16 @@
+{
+  "scene_id": "crossing-pressure",
+  "event_id": "crossing-pressure-02",
+  "tick": 2,
+  "expected_revision": 2,
+  "stop_mm": 0,
+  "groups": {
+    "A": {
+      "command": "CLOSE",
+      "pulse_pa": 20,
+      "powered": true,
+      "beam": false,
+      "gap": false
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "scene_id": "crossing-pressure",
+  "event_id": "crossing-pressure-seed",
+  "tick": 0,
+  "expected_revision": 0,
+  "mode": "joint",
+  "people": 1,
+  "crossing": true,
+  "groups": {
+    "A": {
+      "left_mm": 200,
+      "right_mm": 200,
+      "left_speed": 300,
+      "right_speed": 300,
+      "locked": false
+    }
+  }
+}

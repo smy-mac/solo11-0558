@@ -85,9 +85,14 @@ def validate(entry, request):
     envelope = dict(**COMMON, groups=dict)
     if entry == 'seed':
         envelope.update(mode=MODES, people=(0, 10000))
+        # 跨拍通行课目只能在建场时明确开启；缺省即未开启，旧报文保持原样。
+        if 'crossing' in request:
+            envelope['crossing'] = bool
     else:
         envelope.update(stop_mm=(-600, 600))
     fields(request, envelope)
+    if entry == 'seed' and request.get('crossing') is True and request['mode'] != 'joint':
+        raise InputError('CROSSING_JOINT_ONLY')
     groups = request['groups']
     if set(groups) not in ({'A'}, {'A', 'B'}):
         raise InputError('INVALID_GROUPS')

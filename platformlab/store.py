@@ -9,7 +9,8 @@ from .input import Conflict, InputError, dump, load, validate, validate_id
 
 SCHEMA_VERSION = 1
 GROUP_TABLES = dict(waves='wave', loads='load', mechanics='mechanical', motions='motion',
-                    witnesses='witness', gaps='gap', passages='passage', samples='sample')
+                    witnesses='witness', gaps='gap', passages='passage', samples='sample',
+                    crossings='crossing')
 GROUP_FK = '''FOREIGN KEY(scene, tick) REFERENCES events(scene, tick),
               FOREIGN KEY(scene, group_id) REFERENCES door_groups(scene, group_id)'''
 SCHEMA = (

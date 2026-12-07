@@ -11,26 +11,31 @@ def clip(position):
     return min(600, max(0, position))
 
 
-def move(old, leaves, sample, pressure, parking):
+def plan_move(old, leaves, sample, pressure, parking):
+    """按压差、指令与保护状态给出本拍运动计划。
+
+    只做供电/锁状态切换、动作获准判定、各扇速度上限与原整拍候选轨迹；
+    不结算反弹落点、同步隔离与运动回执。跨拍课目用 ``speeds`` 作为本拍
+    速度上限并自行演算受净空约束的实际落点，再交给 :func:`finalize_motion`
+    按实际落点结算。
+    """
     state = dict(old, isolation=list(old['isolation']))
     powered, command, beam = (sample[key] for key in ('powered', 'command', 'beam'))
-    reasons = []
+    blocked = []
     isolated = state['isolation']
     overload = pressure['overload']
     if old['lock'] == 'ENGAGED' and overload:
         state['lock'] = 'FAULT'
         if 'OVERLOAD' not in isolated:
             isolated.append('OVERLOAD')
-        reasons.append('LOCK_HOLD_LOST')
     if powered != old['powered']:
         state.update(powered=powered, phase='RECOVERY' if powered else 'OUT', verify_count=0)
     phase = state['phase']
     positions = {side: Fraction(item['mm']) for side, item in leaves.items()}
-    candidate = actual = positions.copy()
+    candidate = positions.copy()
     speeds = dict.fromkeys(positions)
     allowed = False
     pinch = False
-    blocked = []
     if command in ('OPEN', 'CLOSE'):
         if not powered or phase != 'AUTO':
             blocked.append('AUTO_REQUIRED')
@@ -69,19 +74,41 @@ def move(old, leaves, sample, pressure, parking):
         direction = 1 if command.endswith('OPEN') else -1
         candidate = {side: clip(positions[side] + direction * speeds[side]) for side in positions}
         pinch = command == 'CLOSE' and beam and any(candidate[s] < positions[s] for s in positions)
-        actual = {s: clip(positions[s] + 100) for s in positions} if pinch else candidate.copy()
-    reasons.extend(blocked)
+        naive_actual = {s: clip(positions[s] + 100) for s in positions} if pinch else candidate.copy()
+    else:
+        naive_actual = positions.copy()
+    plan = dict(command=command, beam=beam, allowed=allowed, blocked=blocked,
+                before_mm=positions, speeds=speeds, candidate_mm=candidate,
+                pinch=pinch, naive_actual=naive_actual)
+    return state, plan
+
+
+def finalize_motion(state, plan, actual, *, pinch=None):
+    """依据实际落点组装运动回执，并结算反弹标记与同步隔离。"""
+    command = plan['command']
+    beam = plan['beam']
+    positions = plan['before_mm']
+    if pinch is None:
+        pinch = plan['pinch']
+    reasons = list(plan['blocked'])
     if pinch:
         reasons.append('PINCH')
     skew = abs(actual['left'] - actual['right'])
+    isolated = state['isolation']
     if actual != positions and skew > 80 and 'SYNC' not in isolated:
         isolated.append('SYNC')
         reasons.append('SYNC_LATCHED')
-    motion = dict(command=command, beam=beam, allowed=allowed, before_mm=positions,
-                  candidate_mm=candidate, actual_mm=actual, speed_mm_s=speeds,
-                  candidate_delta_mm={s: candidate[s] - positions[s] for s in positions},
-                  actual_delta_mm={s: actual[s] - positions[s] for s in positions},
-                  skew_mm=skew, pinch=pinch, reasons=reasons)
+    return dict(command=command, beam=beam, allowed=plan['allowed'],
+                before_mm=positions, candidate_mm=plan['candidate_mm'],
+                actual_mm=actual, speed_mm_s=plan['speeds'],
+                candidate_delta_mm={s: plan['candidate_mm'][s] - positions[s] for s in positions},
+                actual_delta_mm={s: actual[s] - positions[s] for s in positions},
+                skew_mm=skew, pinch=pinch, reasons=reasons)
+
+
+def move(old, leaves, sample, pressure, parking):
+    state, plan = plan_move(old, leaves, sample, pressure, parking)
+    motion = finalize_motion(state, plan, plan['naive_actual'])
     return state, motion
 
 
