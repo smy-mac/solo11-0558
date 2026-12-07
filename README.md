@@ -32,6 +32,27 @@ python3 -B -m unittest discover -s tests -v
 
 `show` 省略 `--tick` 时读当前拍。`demo` 在自动清理的临时库办理 13 个场景，输出 JSON Lines。逐拍比较 `fixtures/expected.json` 中的数值和判定，逐案输出审计结果。可把输出重定向到 `"$work/demo.jsonl"`。
 
+## 锁钩检查时段（`window` / `book`）
+
+撤离演练中，教员要预留一整拍检查 A 门锁钩：该拍 A 门从头到尾闭合入锁，B 门照常放人。班组从当前已提交拍起填一张未来 2–8 拍的操作表，先查时段再订时段。两个入口只接受 `joint` 场景，不推进场景拍号与修订号，窗口数据独立成表，未订票的旧场景流程与审计完全不变。
+
+`window` 请求根字段为 `horizon`（2–8）、`min_evacuated`（0–10000，表末至少比开单时多撤离的人数）、`inspection_ticks`（表内拍号，最早第 2 拍，去重）、`ticks`（长度等于 `horizon`）。每拍含 `stop_mm` 和与场景门组一致的 `groups`，每组字段为 `pulse_pa`、`powered`、`beam`、`gap` 与 `commands`（当拍最多三种可选指令）。查单沿每条走法自己的门位、锁况、隔离、间隙和候队状态试算整张表：同一检查拍只保留表末实过人数最高的一条可报路线，实过人数以实际从候队扣掉的人数为准。检查只做一次，订第 k 拍要求第 k−1 拍结束与第 k 拍结束时 A 门两扇都在零位、入锁且无隔离，第 k 拍 A 门只能报 `HOLD`；B 门不参加锁钩检查。
+
+查单回执的 `arrangements` 列出每个候选拍的最优走法（含 `evacuated`、`remaining`、逐拍 `per_tick_passed`、两门 `route` 与 `bookable`），`options` 是在“检查不晚、实过不少且至少一项更好”意义上的 Pareto 存活项。稳定默认取法为 `earliest`：检查拍最早优先、并列取实过更多；`book` 请求带 `preference:"flow"` 时改取实过最多、并列取更早。班组在 `options` 中能看到另一项安排，并用 `inspection_tick` 显式改选。没有共同满足锁况与人数要求的走法时 `bookable=false`，订票被拒。
+
+`book` 请求字段为可选的 `inspection_tick`（缺省按偏好取默认）与 `preference`（缺省 `earliest`）。订票后普通 `step` 仍可在该拍列出的指令中另选，也可用实测环境样本替代预报，但检查拍保持原订、不可挪期：
+
+- 指令不在当拍清单上退 `WINDOW_COMMAND_NOT_LISTED`；检查拍 A 门非 `HOLD` 退 `WINDOW_HOLD_REQUIRED`，拍末未闭合入锁退 `WINDOW_LOCK_NOT_HELD`。
+- 从实际候选拍末继续试算，未报送拍仍用表上样本；余下走法守不住检查区间锁况退 `WINDOW_LOCK_UNREACHABLE`，连同已过人数仍达不到 `min_evacuated` 退 `WINDOW_HEADCOUNT_UNREACHABLE`。
+- 所有退回都是整笔退回，不占用实绩拍、不扣候队、原订时段保留；表末拍成功后订票置 `completed`，恢复普通报拍。
+
+窗口入口自身的时序错误包括 `WINDOW_SHEET_NOT_FOUND`、`WINDOW_SHEET_STALE`、`WINDOW_NO_BOOKABLE_PLAN`、`WINDOW_TICK_NOT_AVAILABLE` 与 `WINDOW_ALREADY_BOOKED`。查单与订票均按 `(scene_id, event_id)` 幂等，同键改内容报 `EVENT_CONFLICT`。
+
+```sh
+python3 -B -m platformlab window --db "$work/lab.db" --file window.json
+python3 -B -m platformlab book   --db "$work/lab.db" --file book.json
+```
+
 ## JSON 请求
 
 所有字段必填。只允许表中的字段，拒绝重复 JSON 键。整数拒绝小数、指数形式和布尔值。标识符使用 1–64 个 ASCII 字母、数字、下划线或连字符。种子拍 0、预期版本 0，写后版本 1。其后每拍恰为 1 秒，拍号 1–120 且连续递增。每拍门组集合与种子一致，只支持 `A` 或 `A,B`，办理顺序固定为 A、B。
@@ -43,6 +64,8 @@ python3 -B -m unittest discover -s tests -v
 | `wave` | `stop_mm` | `pulse_pa` |
 | `drive` | `stop_mm` | `pressure_pa`、`powered`、`command`、`beam`、`gap_clear` |
 | `egress` | `stop_mm` | `left_mm`、`right_mm`、`pressure_pa`、`isolated`、`gap` |
+| `window` | `horizon` 为 2–8、`min_evacuated` 为 0–10000、`inspection_ticks` 为 2 至 `horizon` 的去重数组、`ticks` 长度等于 `horizon` | `pulse_pa`、`powered`、`beam`、`gap`、`commands`（1–3 个合法指令，去重） |
+| `book` | 可选 `inspection_tick`、可选 `preference` 为 `earliest` 或 `flow` | — |
 
 公共信封为 `scene_id`、`event_id`、`expected_revision`、`tick`、`groups`。`groups` 是对象。`stop_mm` 为 −600 至 600 mm，`pulse_pa` 为 −1000 至 1000 Pa，`pressure_pa` 为 −2000 至 2000 Pa。`powered`、`beam`、`gap`、`gap_clear`、`isolated` 均为布尔值，真分别表示有电、光束遮挡、间隙占用、外来间隙确认清空、外来隔离。`command` 取 `HOLD`、`OPEN`、`CLOSE`、`RELEASE`、`MANUAL_OPEN`、`MANUAL_CLOSE` 或 `VERIFY`。`locked=true` 要求两扇初始开度均为零。`drive` 与 `wave` 初始人数须为零。
 

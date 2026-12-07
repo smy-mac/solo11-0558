@@ -3,7 +3,7 @@ import sqlite3
 from urllib.parse import quote
 from pathlib import Path
 
-from . import engine
+from . import engine, lock_window
 from .input import Conflict, InputError, dump, load, validate, validate_id
 
 
@@ -12,6 +12,11 @@ GROUP_TABLES = dict(waves='wave', loads='load', mechanics='mechanical', motions=
                     witnesses='witness', gaps='gap', passages='passage', samples='sample')
 GROUP_FK = '''FOREIGN KEY(scene, tick) REFERENCES events(scene, tick),
               FOREIGN KEY(scene, group_id) REFERENCES door_groups(scene, group_id)'''
+WINDOW_TABLES = (
+    '''CREATE TABLE window_sheets(scene TEXT, event_id TEXT, tick INTEGER, data TEXT NOT NULL,
+       PRIMARY KEY(scene,event_id))''',
+    '''CREATE TABLE window_bookings(scene TEXT PRIMARY KEY, event_id TEXT, data TEXT NOT NULL)''',
+)
 SCHEMA = (
     'CREATE TABLE scenes(id TEXT PRIMARY KEY, mode TEXT NOT NULL, tick INTEGER NOT NULL, revision INTEGER NOT NULL)',
     '''CREATE TABLE events(scene TEXT REFERENCES scenes(id), tick INTEGER, event_id TEXT NOT NULL,
@@ -73,7 +78,16 @@ def init(path):
             raise StorageError('SCHEMA_VERSION')
         for statement in SCHEMA:
             conn.execute(statement)
+        for statement in WINDOW_TABLES:
+            conn.execute(statement)
         conn.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
+
+
+def ensure_window_tables(conn):
+    if not conn.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='window_sheets'").fetchone():
+        for statement in WINDOW_TABLES:
+            conn.execute(statement)
 
 
 def one(conn, table, scene, tick):
@@ -127,6 +141,7 @@ def apply(path, entry, request, *, checkpoint=None):
             expected, tick = request['expected_revision'], request['tick']
             current = conn.execute('SELECT * FROM scenes WHERE id=?', (scene,)).fetchone()
             if entry == 'seed':
+                booking_status = None
                 if current:
                     raise Conflict('SCENE_EXISTS')
                 state = engine.seed(request)
@@ -145,17 +160,142 @@ def apply(path, entry, request, *, checkpoint=None):
                 if old['groups'].keys() != request['groups'].keys():
                     raise InputError('INVALID_GROUPS')
                 state = engine.advance(old, mode, request)
+                booking_status = None
+                if entry == 'step':
+                    ensure_window_tables(conn)
+                    booking = window_booking(conn, scene)
+                    if booking is not None and booking['status'] == 'booked':
+                        booking_status = lock_window.check_step(booking, request, state)
                 conn.execute('UPDATE scenes SET tick=?, revision=? WHERE id=?', (tick, expected + 1, scene))
             snapshot = dict(**state, scene_id=scene, mode=mode, event_id=event, tick=tick,
                             revision_before=expected, revision_after=expected + 1)
             receipt = dump(snapshot)
             conn.execute('INSERT INTO events VALUES (?,?,?,?,?,?)', (scene, tick, event, entry, payload, receipt))
             persist(conn, scene, tick, state, snapshot, checkpoint)
+            if booking_status is not None:
+                booking['status'] = booking_status
+                conn.execute('UPDATE window_bookings SET data=? WHERE scene=?',
+                             (dump(booking), scene))
             if checkpoint:
                 checkpoint('before_commit')
         if checkpoint:
             checkpoint('after_commit')
     return load(receipt)
+
+
+def _scene_row(conn, scene):
+    current = conn.execute('SELECT * FROM scenes WHERE id=?', (scene,)).fetchone()
+    if current is None:
+        raise InputError('SCENE_NOT_FOUND')
+    return current
+
+
+def window_booking(conn, scene):
+    ensure_window_tables(conn)
+    row = conn.execute('SELECT data FROM window_bookings WHERE scene=?', (scene,)).fetchone()
+    return load(row['data']) if row else None
+
+
+def window_sheet(conn, scene, event_id):
+    ensure_window_tables(conn)
+    row = conn.execute('SELECT data FROM window_sheets WHERE scene=? AND event_id=?',
+                       (scene, event_id)).fetchone()
+    return load(row['data']) if row else None
+
+
+def apply_window(path, request):
+    if not isinstance(request, dict):
+        raise InputError('INVALID_FIELDS')
+    validate_id(request.get('scene_id'))
+    validate_id(request.get('event_id'))
+    scene, event = request['scene_id'], request['event_id']
+    with connect(path) as conn:
+        with transaction(conn):
+            ensure_window_tables(conn)
+            prior = conn.execute(
+                'SELECT data FROM window_sheets WHERE scene=? AND event_id=?',
+                (scene, event)).fetchone()
+            if prior:
+                stored = load(prior['data'])
+                if stored['sheet'] != request:
+                    raise Conflict('EVENT_CONFLICT')
+                return stored['receipt']
+            current = _scene_row(conn, scene)
+            if current['mode'] != 'joint':
+                raise InputError('WRONG_MODE')
+            if request['tick'] != current['tick'] or request['expected_revision'] != current['revision']:
+                raise Conflict('REVISION_CONFLICT')
+            lock_window.validate_sheet(request, _group_ids(conn, scene))
+            state = restore(conn, scene, current['tick'])
+            receipt = lock_window.run_query(state, request, current['tick'],
+                                            request.get('preference', 'earliest'))
+            conn.execute('INSERT INTO window_sheets VALUES (?,?,?,?)',
+                         (scene, event, current['tick'],
+                          dump(dict(sheet=request, receipt=receipt))))
+    return receipt
+
+
+def apply_book(path, request):
+    if not isinstance(request, dict):
+        raise InputError('INVALID_FIELDS')
+    lock_window.validate_booking(request)
+    scene, event = request['scene_id'], request['event_id']
+    with connect(path) as conn:
+        with transaction(conn):
+            ensure_window_tables(conn)
+            prior = conn.execute(
+                'SELECT data FROM window_bookings WHERE scene=? AND event_id=?',
+                (scene, event)).fetchone()
+            if prior:
+                stored = load(prior['data'])
+                if stored.get('preference') != request.get('preference', 'earliest'):
+                    raise Conflict('EVENT_CONFLICT')
+                if 'inspection_tick' in request and \
+                        stored['inspection_tick'] != request['inspection_tick']:
+                    raise Conflict('EVENT_CONFLICT')
+                return dict(ok=True, entry='book',
+                            **{key: value for key, value in stored.items() if key != 'sheet'})
+            current = _scene_row(conn, scene)
+            if current['mode'] != 'joint':
+                raise InputError('WRONG_MODE')
+            if request['tick'] != current['tick'] or request['expected_revision'] != current['revision']:
+                raise Conflict('REVISION_CONFLICT')
+            latest_row = conn.execute(
+                'SELECT data FROM window_sheets WHERE scene=? ORDER BY rowid DESC LIMIT 1',
+                (scene,)).fetchone()
+            if latest_row is None:
+                raise InputError('WINDOW_SHEET_NOT_FOUND')
+            stored = load(latest_row['data'])
+            receipt, sheet = stored['receipt'], stored['sheet']
+            if receipt['tick'] != current['tick']:
+                raise InputError('WINDOW_SHEET_STALE')
+            existing = window_booking(conn, scene)
+            if existing is not None and existing['status'] == 'booked':
+                raise Conflict('WINDOW_ALREADY_BOOKED')
+            preference = request.get('preference', 'earliest')
+            if 'inspection_tick' in request:
+                matches = [item for item in receipt['options']
+                           if item['inspection_tick'] == request['inspection_tick']]
+                if not matches:
+                    raise InputError('WINDOW_TICK_NOT_AVAILABLE')
+                arrangement = matches[0]
+            else:
+                if not receipt['options']:
+                    raise InputError('WINDOW_NO_BOOKABLE_PLAN')
+                chosen = lock_window.select_default(receipt['options'], preference)
+                arrangement = next(item for item in receipt['options']
+                                   if item['inspection_tick'] == chosen['inspection_tick'])
+            booking = lock_window.booking_data(sheet, arrangement, current['tick'], preference)
+            booking['event_id'] = event
+            conn.execute('INSERT OR REPLACE INTO window_bookings VALUES (?,?,?)',
+                         (scene, event, dump(booking)))
+    return dict(ok=True, entry='book', **{key: value for key, value in booking.items()
+                                          if key != 'sheet'})
+
+
+def _group_ids(conn, scene):
+    return [row['group_id'] for row in
+            conn.execute('SELECT group_id FROM door_groups WHERE scene=? ORDER BY group_id', (scene,))]
 
 
 def show(path, scene, tick=None):

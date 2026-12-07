@@ -13,11 +13,12 @@ def emit(value):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='platformlab', description='站隙微场离线实验台')
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('init', 'seed', 'step', 'drive', 'wave', 'egress', 'show', 'audit', 'demo'):
+    for name in ('init', 'seed', 'step', 'drive', 'wave', 'egress', 'window', 'book',
+                 'show', 'audit', 'demo'):
         command = commands.add_parser(name)
         if name != 'demo':
             command.add_argument('--db', required=True, type=Path)
-        if name in ('seed', 'step', 'drive', 'wave', 'egress'):
+        if name in ('seed', 'step', 'drive', 'wave', 'egress', 'window', 'book'):
             command.add_argument('--file', required=True, type=Path)
         if name in ('show', 'audit'):
             command.add_argument('--scene', required=True)
@@ -41,7 +42,12 @@ def main(argv=None):
                 request = load(args.file.read_text(encoding='utf-8'))
             except UnicodeError as error:
                 raise InputError('INVALID_JSON_ENCODING') from error
-            emit(store.apply(args.db, args.command, request))
+            if args.command == 'window':
+                emit(store.apply_window(args.db, request))
+            elif args.command == 'book':
+                emit(store.apply_book(args.db, request))
+            else:
+                emit(store.apply(args.db, args.command, request))
     except (InputError, Conflict, store.StorageError, sqlite3.Error, OSError, AssertionError) as error:
         status = (2 if isinstance(error, InputError) else 3 if isinstance(error, Conflict)
                   else 5 if isinstance(error, AssertionError) else 4)
