@@ -3,7 +3,7 @@ import sqlite3
 from urllib.parse import quote
 from pathlib import Path
 
-from . import engine
+from . import engine, motor_calibration
 from .input import Conflict, InputError, dump, load, validate, validate_id
 
 
@@ -145,6 +145,10 @@ def apply(path, entry, request, *, checkpoint=None):
                 if old['groups'].keys() != request['groups'].keys():
                     raise InputError('INVALID_GROUPS')
                 state = engine.advance(old, mode, request)
+                # A step-carried motor installation is all-or-nothing: the
+                # calibration membership and the live start/end boundaries are
+                # checked here, before any row is written; failure rolls back.
+                motor_calibration.commit_install(request, old, state)
                 conn.execute('UPDATE scenes SET tick=?, revision=? WHERE id=?', (tick, expected + 1, scene))
             snapshot = dict(**state, scene_id=scene, mode=mode, event_id=event, tick=tick,
                             revision_before=expected, revision_after=expected + 1)

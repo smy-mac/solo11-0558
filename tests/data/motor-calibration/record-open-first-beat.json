@@ -1,0 +1,20 @@
+{
+  "sheet_id": "record-open-first-beat-recovered",
+  "left_mm": 0,
+  "right_mm": 0,
+  "locked": true,
+  "original_left_speed": 100,
+  "original_right_speed": 180,
+  "beats": [
+    {
+      "stop_mm": 0,
+      "pressure_pa": 0,
+      "powered": true,
+      "command": "OPEN",
+      "beam": false,
+      "gap_clear": true,
+      "total_mm": 280,
+      "sync": false
+    }
+  ]
+}

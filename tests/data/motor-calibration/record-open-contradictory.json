@@ -1,0 +1,28 @@
+{
+  "sheet_id": "record-open-contradictory",
+  "left_mm": 0,
+  "right_mm": 0,
+  "locked": true,
+  "beats": [
+    {
+      "stop_mm": 0,
+      "pressure_pa": 0,
+      "powered": true,
+      "command": "OPEN",
+      "beam": false,
+      "gap_clear": true,
+      "total_mm": 280,
+      "sync": false
+    },
+    {
+      "stop_mm": 0,
+      "pressure_pa": 0,
+      "powered": true,
+      "command": "OPEN",
+      "beam": false,
+      "gap_clear": true,
+      "total_mm": 500,
+      "sync": null
+    }
+  ]
+}

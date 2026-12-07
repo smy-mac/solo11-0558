@@ -1,0 +1,28 @@
+{
+  "sheet_id": "record-close-beam-lost",
+  "left_mm": 100,
+  "right_mm": 100,
+  "locked": false,
+  "beats": [
+    {
+      "stop_mm": 0,
+      "pressure_pa": 0,
+      "powered": true,
+      "command": "CLOSE",
+      "beam": null,
+      "gap_clear": true,
+      "total_mm": null,
+      "sync": null
+    },
+    {
+      "stop_mm": 0,
+      "pressure_pa": 0,
+      "powered": true,
+      "command": "CLOSE",
+      "beam": false,
+      "gap_clear": true,
+      "total_mm": 200,
+      "sync": null
+    }
+  ]
+}

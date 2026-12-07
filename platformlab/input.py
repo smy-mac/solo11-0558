@@ -87,7 +87,16 @@ def validate(entry, request):
         envelope.update(mode=MODES, people=(0, 10000))
     else:
         envelope.update(stop_mm=(-600, 600))
-    fields(request, envelope)
+    checked = request
+    if entry == 'step' and 'motor_install' in request:
+        install = request['motor_install']
+        if type(install) is not dict:
+            raise InputError('INVALID_FIELD motor_install')
+        # Lazy import: motor_calibration imports this module.
+        from . import motor_calibration
+        motor_calibration.validate_install_block(install)
+        checked = {key: value for key, value in request.items() if key != 'motor_install'}
+    fields(checked, envelope)
     groups = request['groups']
     if set(groups) not in ({'A'}, {'A', 'B'}):
         raise InputError('INVALID_GROUPS')

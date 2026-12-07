@@ -87,6 +87,59 @@ SQLite 使用外键约束与 `user_version=1`。原始事件、门扇、载荷�
 | 4 | SQLite、文件或模式版本错误，例如 `SCHEMA_VERSION` |
 | 5 | 审计差异或演示断言失败 |
 
+## 换电机后的左右额定速度标定与装机
+
+更换屏蔽门电机后，试车单只保留了稀疏读数：每拍可报两扇实际开度之和 `total_mm` 和/或拍末是否存在 `SYNC` 隔离 `sync`，二者均可为 `null`（缺测）；光束样本 `beam` 也可为 `null`（丢拍），整张单最多四拍缺光束，缺拍分别按“可能遮挡”和“无遮挡”两种轨迹参与存在性判定。标定生产代码在 `platformlab/motor_calibration.py`，扫描左右额定速度各 1–600 mm/s 的全部整数对（共 360000 对），**整张单只允许同一对速度**，并要求存在一条从起始门位/锁态从头走到尾、满足全部已知读数与光束样本的轨迹。轨迹逐拍调用 `platformlab/drive.py` 的运动与锁钩结算：光束反弹后的实际门位、锁存的 `SYNC`/`OVERLOAD` 隔离和锁态都带进下一拍，缺读数的拍照样推进；不做逐拍拟合拼接，也不用同总开度的另一条轨迹替代续算。
+
+试车单格式（示例见 `tests/data/motor-calibration/`）：
+
+```json
+{
+  "sheet_id": "record-open-first-beat",
+  "left_mm": 0, "right_mm": 0, "locked": true,
+  "original_left_speed": 100, "original_right_speed": 180,
+  "beats": [
+    {"stop_mm": 0, "pressure_pa": 0, "powered": true, "command": "OPEN",
+     "beam": false, "gap_clear": true, "total_mm": 280, "sync": false}
+  ]
+}
+```
+
+每个 beat 的六个样本字段必填，取值范围与 `drive` 入口一致；`total_mm` 为 0–1200 整数或 `null`，`sync` 为布尔或 `null`。`original_left_speed`/`original_right_speed` 可整体省略，只用于默认推荐依据。
+
+从本地命令行查标定结果（`calibrate` 另有别名 `motor-calibrate`、`motor_calibration`、`motor-calibration`，也可直接 `python3 -B -m platformlab.motor_calibration`）：
+
+```sh
+# 查指定一对是否合格（含可行光束指派与逐拍见证轨迹）
+python3 -B -m platformlab calibrate --file tests/data/motor-calibration/record-close-beam-lost.json \
+  --left 100 --right 100
+# 查合格速度对总数与默认推荐；加 --list 输出全部合格对
+python3 -B -m platformlab calibrate --file tests/data/motor-calibration/record-open-first-beat.json --list
+```
+
+输出中 `pair_count` 是可装集合大小，`recommended` 在无解时为 `null`。默认推荐依据为**原额定值优先**（`policy=original_first`）：试车单附有原额定对且该对仍可解释全单时，原样推荐它（`basis=original_rating`），优先保留门组此前在用、已被联合运动与撤离台账验证过的左右电机特性；原对不在集合时改选与原额定 L1 偏差最小的合格对（`nearest_original`，平局先比左右均衡再比字典序）；没有原额定证据时以左右差最小的均衡对兜底（`balanced`）。推荐只是默认办理依据，教员可在装机时显式选装集合内任意一对（例如残单 81 对中的 `140,140`）。
+
+两份短记录的核定结论已固化为仓内测试：`record-open-contradictory.json`（首拍总和 280、无 `SYNC`，第二拍报 500）合格对数为 0——首拍约束 `left+right=280` 且 `|left-right|<=80`（恰为 80 不锁 `SYNC`），这些对第二拍不触顶、总和只能是 560；`record-close-beam-lost.json`（首拍光束与总开度缺测，次拍无遮挡且总和 200）中 `(100,100)` 合格，首拍取遮挡分支反弹到 `(200,200)`、次拍关到 `(100,100)`，全单共 199 对（`left+right=200`）；把首拍光束补记为无遮挡的 `record-close-beam-clear.json` 中同一对被排除且全单无解；只保留首拍的 `record-open-first-beat.json` 有 81 对，`(100,180)` 与 `(140,140)` 都合格，默认推荐 `(100,180)`。
+
+### 随普通 step 装机与整拍退回
+
+装机不新增入口：向已经在用的联合场景提交普通 `step` 报文时，在公共信封内附加可选的 `motor_install` 块（其余字段与普通 `step` 完全一致，不带该块的报文照旧办理）：
+
+```json
+"motor_install": {
+  "group": "A",
+  "left_speed": 140,
+  "right_speed": 140,
+  "sheet": { "……完整试车单对象……" }
+}
+```
+
+办理时先分别核对两件事：(1) 试车单本身合法且选中的速度对存在贯穿全单的合格轨迹（`CALIBRATION_PAIR_NOT_QUALIFIED`）；(2) 实际装机条件——目标组当拍只报 `HOLD`（`INSTALL_HOLD_REQUIRED`），且该组在拍首（已恢复的台账状态）与拍末（本拍结算后）都处于有电 `AUTO`、闭合入锁（`lock=ENGAGED`、两扇开度为 0）且无任何隔离，否则分别以 `INSTALL_START_CONDITIONS_FAILED`/`INSTALL_END_CONDITIONS_FAILED` 退回。即使速度合格，装机拍的外来/压波载荷仍可能先使锁钩失效（如 `pulse_pa=100` → 压力 100 Pa、载荷 50 N 超载，已入锁锁钩转 `FAULT` 并锁存 `OVERLOAD`，回执原因含 `LOCK_HOLD_LOST`）。
+
+任一条件不成立都在事务内抛 `INSTALL_REJECTED`（CLI 状态码 2，JSON 带 `code`、`detail`、`reasons`）并回滚整拍：场景版本与拍号、原额定速度、实际门位、压力历史、间隙和候队全部保持原样，失败事件不入账；用原 `expected_revision` 改报零激励即可重试。成功时只替换目标组的两项额定速度（`leaves.<side>.rated_mm_s`），其余本场状态原样保留，并在回执与快照中写入 `motor_install` 台账 attestation（试车单 `sheet_id`、内容摘要 `sheet_digest`、采用速度、合格对数与默认推荐）；完整试车单和速度对随 `events.request` 持久化，可经 `show --tick`、SQL 历史账回查。同 `event_id` 同报文重送返回原装机回执，同事件异报文仍为 `EVENT_CONFLICT`，`audit` 在临时库重放含装机的全部事件并逐实体比对。此后联合拍按新速度经同一套 `drive`/`egress` 结算，扣人仍只认实际门位、变形与隔离。
+
+`tests/test_motor_calibration.py` 把残缺试车单判定、两份短记录、默认推荐、100 Pa 装机退回、`(100,180)` 原额定与 `(140,140)` 均衡两条“装机后关库重开两拍 OPEN”的续办路径（第一拍均过 1 人；原额定第二拍到 `(200,360)` 锁存 `SYNC` 仍剩 4 人，均衡第二拍到 `(280,280)` 再过 2 人剩 2 人）以及回执/历史账/重送/audit 全部留成标准库测试，经 `python3 -B -m unittest discover -s tests` 运行。
+
 ## 演示数值
 
 完整逐拍比较值在 `fixtures/expected.json`。下表的宽度单位为 mm，容量为人/拍，预计与实际用时为秒。

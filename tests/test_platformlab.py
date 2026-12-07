@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Barrier
 import unittest
 
-from platformlab import demo, drive, egress, engine, replay, store, wave
+from platformlab import demo, drive, egress, engine, motor_calibration, replay, store, wave
 from platformlab.__main__ import main
 from platformlab.input import Conflict, InputError, dump, load
 
@@ -42,7 +42,7 @@ class LabTests(unittest.TestCase):
         return output.getvalue()
 
     def test_import_paths(self):
-        for module in (wave, drive, egress, engine, store, replay, demo):
+        for module in (wave, drive, egress, engine, store, replay, demo, motor_calibration):
             path = Path(module.__file__).resolve()
             print(f'{module.__name__}.__file__={path}', flush=True)
             self.assertEqual(path.parent, ROOT / 'platformlab')
