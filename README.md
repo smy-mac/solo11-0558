@@ -79,6 +79,35 @@ python3 -B -m unittest discover -s tests -v
 
 SQLite 使用外键约束与 `user_version=1`。原始事件、门扇、载荷和停车、锁与运动、见证、间隙、通行、队列、快照以及幂等回执共同提交。按场景和事件键查历史回执，入口和规范 JSON 相同则返回原回执。合法的新事件经版本和拍号校验后提交，机械阻断仍生成新版本。`audit` 在临时库重放原始事件并逐实体比较，报告最早差异的拍号、实体及字段，同时核对守恒、入锁开度和隔离出流。
 
+### 争议档案的核验单
+
+普通 `audit` 保留上面的重放比较和退出行为。有争议的档案，教员可给 `audit` 另附一张本地 JSON 核验单：
+
+```sh
+python3 -B -m platformlab audit --db "$work/lab.db" --scene egress-x --sheet sheet.json
+python3 -B -m platformlab audit --db "$work/lab.db" --scene egress-x --sheet sheet.json --order actuals
+```
+
+核验单以库里的种子拍和 `scene_id` 为准，只适用于 `egress` 场景。`candidates` 给争议拍附候选原报，`approved` 列出已用原件核准的字段，`review` 只指出值得复核的方向（不构成证据）。
+
+| 键 | 含义 |
+| --- | --- |
+| `candidates` | 以拍号为键。候选只替换报拍业务值；`scene_id`、`event_id`、`tick`、`expected_revision`、门组集合须与库内原报一致，且候选仍须通过原有报拍校验 |
+| `approved` | 数组，每项至少给出 `tick` 和 `field`，按拍号、门组与字段定位；值一律从源库读取，不是独立副本 |
+| `review` | 数组，格式同 `approved`，仅作复核线索，`evidence=false` |
+
+`field` 可用 `queue.remaining`、`gap.status`、`groups.A.passage.passed` 这类写法，也可以给出 `entity`（`queue`、`gap`、`passage`）与 `group` 分开定位。核验期间只读源库，用同一数据库视图取报文、分录和场景头，不改动已发出的回执。
+
+审计从种子拍按 `platformlab/egress.py` 的现行规则对每一种原报组合各自演算到下一条末拍，每路历史都带着自己的间隙与候队状态推进：一次占用影响当拍通行，连续占用与随后的清空改变后续拍的间隙判定，候队首次清零后的完成时间被后续拍沿用。只有通过所有已核准字段、且一路走到库内末拍的历史才有资格作证。
+
+- 没有合格历史时，回 `ok=false`、`status=EVIDENCE_CONFLICT`（退出码 5）。
+- 有合格历史时，`possible_completions` 列出它们共同支持的完成拍或仍可能的完成拍；队列里仍有人时 `still_waiting=true`；`completion_tick` 只有在唯一完成拍且无人等待时才给出。即便几路历史得出同一完成拍，`report_origin=DISPUTED` 与 `disputed_reports` 仍指出原报归属尚有争议，`unconfirmed` 列出仍未定谳的候选字段。
+
+`next_pull` 从合格历史中选一路并说明档案室下一步优先调取哪类单据（每次只调一类），同时给出该历史的 `support`（完成拍、余量、所用原报或候选、待核拍次）。它只是复核顺序，不把被优先查看的历史当成已核准事实。
+
+- `--order originals`（默认，原报优先）：留下已登记原报，首先调取与其实绩账分歧的那一拍实绩分录。
+- `--order actuals`（实绩优先）：留下已成册实绩，按需复核的实绩拍数最少选历史（同一拍多张派生分录只算一拍）；若它仍需替换某拍原报，则先调那份原报。
+
 | 状态 | 含义 |
 | --- | --- |
 | 0 | 初始化、查询、演示或事件成功，包括同内容重试 |

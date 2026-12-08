@@ -23,6 +23,9 @@ def main(argv=None):
             command.add_argument('--scene', required=True)
         if name == 'show':
             command.add_argument('--tick', type=int)
+        if name == 'audit':
+            command.add_argument('--sheet', type=Path)
+            command.add_argument('--order', choices=('originals', 'actuals'), default='originals')
     args = parser.parse_args(argv)
     try:
         if args.command == 'demo':
@@ -33,7 +36,16 @@ def main(argv=None):
         elif args.command == 'show':
             emit(store.show(args.db, args.scene, args.tick))
         elif args.command == 'audit':
-            result = replay.audit(args.db, args.scene)
+            if args.sheet is None:
+                result = replay.audit(args.db, args.scene)
+            else:
+                try:
+                    sheet = load(args.sheet.read_text(encoding='utf-8'))
+                except UnicodeError as error:
+                    raise InputError('INVALID_JSON_ENCODING') from error
+                result = replay.verify(args.db, args.scene, sheet, args.order)
+                emit(result)
+                return 0 if result['ok'] else 5
             emit(result)
             return 0 if result['ok'] else 5
         else:
